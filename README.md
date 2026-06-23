@@ -1,6 +1,6 @@
 # IMGCSE: Image Classification and Suggestion Enhancement Engine 🎞️
 
-IMGCSE is an AI-powered pipeline designed to automate the process of curating, grouping, and post-processing photos (e.g., from trip photo dumps or camera rolls). It utilizes a hybrid approach combining traditional computer vision algorithms and deep learning models to select, crop, color-grade, and export the best "Hero Shots" while clustering duplicates and alternates.
+IMGCSE is an AI-powered pipeline designed to automate the process of curating, grouping, and post-processing photos (e.g., from trip photo dumps or camera rolls). It utilizes a hybrid approach combining traditional computer vision algorithms and deep learning models to select, crop, color-grade, and export the best "Best Shots" while clustering duplicates and alternates.
 
 ---
 
@@ -28,7 +28,7 @@ graph TD
     D -->|Extract Subject| E[Feature Extraction MobileNet V3]
     E --> F[Visual Clustering DBSCAN]
     F -->|For Each Cluster| G[Aesthetic Scoring Sharpness & Contrast]
-    G --> H[Select Hero Shot]
+    G --> H[Select Best Shot]
     G --> I[Group Alternate Shots]
     H --> J[Saliency-Aware 4:5 Crop & Color Grading]
     J --> K[Export Curated Directory Structure]

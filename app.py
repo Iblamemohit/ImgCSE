@@ -59,7 +59,7 @@ if st.button("Curate & Enhance My Photos", type="primary"):
                     )
                     curator.run_pipeline(temp_input_dir, temp_output_dir)
                 
-                st.success("Curation Complete! Scroll down to see your Hero Shots.")
+                st.success("Curation Complete! Scroll down to see your Best Shots.")
                 
                 # 3. Create a downloadable ZIP of the entire curated folder structure
                 zip_path = shutil.make_archive(os.path.join(tempfile.gettempdir(), "Curated_Camera_Roll"), 'zip', temp_output_dir)
@@ -72,7 +72,7 @@ if st.button("Curate & Enhance My Photos", type="primary"):
                         mime="application/zip",
                     )
                 
-                # 4. Display the Enhanced Hero Shots on the Web Page
+                # 4. Display the Enhanced Best Shots on the Web Page
                 st.divider()
                 st.subheader("🏆 Your Enhanced Best Shots")
                 
@@ -82,11 +82,11 @@ if st.button("Curate & Enhance My Photos", type="primary"):
                 for root, dirs, files in os.walk(temp_output_dir):
                     # We only want to display the ENHANCED images on the main feed
                     for file in files:
-                        if file.startswith("ENHANCED_HERO_SCORE_"):
+                        if file.startswith("ENHANCED_BEST_SCORE_"):
                             img_path = os.path.join(root, file)
                             folder_name = os.path.basename(root) # e.g., Chapter_0_Valley_0
                             
-                            # Extract the score from the filename: ENHANCED_HERO_SCORE_123_...
+                            # Extract the score from the filename: ENHANCED_BEST_SCORE_123_...
                             try:
                                 score_str = file.split("_")[3] 
                             except:

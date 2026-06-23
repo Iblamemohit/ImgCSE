@@ -116,7 +116,7 @@ class SubjectAwareCurator:
         except Exception:
             return 0
 
-    def enhance_hero_shot(self, input_path, output_path, bbox):
+    def enhance_best_shot(self, input_path, output_path, bbox):
         """
         The automated Instagram Post-Processing Module:
         1. Saliency-Aware 4:5 Crop
@@ -267,17 +267,17 @@ class SubjectAwareCurator:
                 
                 best_score, best_path = scored_photos[0]
                 
-                # --- POST-PROCESSING THE HERO SHOT ---
+                # --- POST-PROCESSING THE BEST SHOT ---
                 
-                # 1. Save the unedited/raw Hero Shot
-                raw_hero_name = f"RAW_HERO_SCORE_{int(best_score)}_{os.path.basename(best_path)}"
-                shutil.copy(best_path, os.path.join(cluster_folder, raw_hero_name))
+                # 1. Save the unedited/raw Best Shot
+                raw_best_name = f"RAW_BEST_SCORE_{int(best_score)}_{os.path.basename(best_path)}"
+                shutil.copy(best_path, os.path.join(cluster_folder, raw_best_name))
 
-                # 2. Save the Enhanced Hero Shot
-                hero_name = f"ENHANCED_HERO_SCORE_{int(best_score)}_{os.path.basename(best_path)}"
-                hero_output_path = os.path.join(cluster_folder, hero_name)
-                print(f"    -> Enhancing Hero Shot: {dominant_label}...")
-                self.enhance_hero_shot(best_path, hero_output_path, bboxes[best_path])
+                # 2. Save the Enhanced Best Shot
+                best_name = f"ENHANCED_BEST_SCORE_{int(best_score)}_{os.path.basename(best_path)}"
+                best_output_path = os.path.join(cluster_folder, best_name)
+                print(f"    -> Enhancing Best Shot: {dominant_label}...")
+                self.enhance_best_shot(best_path, best_output_path, bboxes[best_path])
                 
                 if len(scored_photos) > 1:
                     alts_folder = os.path.join(cluster_folder, "Alternates")
