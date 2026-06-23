@@ -1,0 +1,9 @@
+streamlit
+numpy
+opencv-python
+pillow
+imagehash
+rembg
+scikit-learn
+torch
+torchvision
