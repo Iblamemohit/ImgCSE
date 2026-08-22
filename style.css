@@ -1213,6 +1213,30 @@ body {
   flex-wrap: wrap;
 }
 
+.btn-set-best {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.2), rgba(245, 158, 11, 0.3));
+  border: 1px solid rgba(234, 179, 8, 0.6);
+  color: #fef08a;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(234, 179, 8, 0.2);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--transition-fast);
+}
+
+.btn-set-best:hover {
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.4), rgba(245, 158, 11, 0.5));
+  border-color: #facc15;
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 0 16px rgba(234, 179, 8, 0.4);
+}
+
+
 /* ================= Toast & Footer ================= */
 .toast {
   position: fixed;

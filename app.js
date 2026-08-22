@@ -4,6 +4,7 @@
 
 import { runClientCuratorPipeline } from "./js/curator.js?v=7";
 import { downloadBestShotsZip, downloadFullCuratedAlbumZip, triggerDownload } from "./js/zip-builder.js?v=7";
+import { enhanceImage } from "./js/enhancer.js?v=7";
 
 // Application State
 let stagedFiles = [];
@@ -79,6 +80,7 @@ const toggleViewBtn = document.getElementById("toggle-view-btn");
 const toggleViewText = document.getElementById("toggle-view-text");
 const modalToggleControls = document.getElementById("modal-toggle-controls");
 const modalFilmstrip = document.getElementById("modal-filmstrip");
+const modalSetBestBtn = document.getElementById("modal-set-best-btn");
 const modalDownloadCurrentBtn = document.getElementById("modal-download-current-btn");
 const modalDownloadEnhancedBtn = document.getElementById("modal-download-enhanced-btn");
 const toast = document.getElementById("toast");
@@ -242,6 +244,45 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     toggleModalComparison();
   }
+});
+
+// "Set as Best Shot" Action
+modalSetBestBtn.addEventListener("click", async () => {
+  if (!currentModalScene || currentModalPhotoIndex === 0) return;
+  const newBestPhoto = currentScenePhotos[currentModalPhotoIndex];
+  const oldBestPhoto = currentModalScene.bestShot;
+
+  // Enhance new best photo if not already enhanced
+  if (!newBestPhoto.enhanced) {
+    showToast("Enhancing newly selected Best Shot...");
+    const cropRatio = settingCrop.value;
+    const vibranceBoost = parseInt(settingVibrance.value, 10);
+    newBestPhoto.enhanced = await enhanceImage(newBestPhoto.file, newBestPhoto.bbox, { cropRatio, vibranceBoost });
+  }
+
+  // 1. Swap positions in the scene: newBest becomes scene.bestShot, rest become alternates
+  currentModalScene.bestShot = newBestPhoto;
+  currentModalScene.alternates = currentScenePhotos.filter(p => p.id !== newBestPhoto.id);
+
+  // 2. Update global bestShots array
+  if (curationResults && curationResults.bestShots) {
+    const idxInGlobal = curationResults.bestShots.findIndex(p => p.id === oldBestPhoto.id);
+    if (idxInGlobal >= 0) {
+      curationResults.bestShots[idxInGlobal] = newBestPhoto;
+    }
+  }
+
+  // 3. Update currentScenePhotos array with new best shot at index 0
+  currentScenePhotos = [newBestPhoto, ...currentModalScene.alternates];
+
+  // 4. Re-render background gallery grid
+  renderResultsScreen(curationResults);
+
+  // 5. Re-render modal filmstrip and select the new best shot (index 0)
+  renderModalFilmstrip();
+  selectModalPhoto(0);
+
+  showToast(`⭐ Selected! This photo is now the Best Shot for Scene ${currentModalScene.sceneNumber}.`);
 });
 
 modalDownloadCurrentBtn.addEventListener("click", () => {
@@ -488,10 +529,12 @@ function selectModalPhoto(index) {
     modalImgEnhanced.src = photo.enhanced.url;
     modalToggleControls.classList.remove("hidden");
     modalDownloadEnhancedBtn.classList.remove("hidden");
+    modalSetBestBtn.classList.add("hidden");
     isShowingEnhancedInModal = true;
   } else {
     modalToggleControls.classList.add("hidden");
     modalDownloadEnhancedBtn.classList.add("hidden");
+    modalSetBestBtn.classList.remove("hidden");
     isShowingEnhancedInModal = false;
   }
 
