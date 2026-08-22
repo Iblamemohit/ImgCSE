@@ -1,35 +1,76 @@
 /**
- * ImgCSE Core On-Device Curation Pipeline
- * Orchestrates: pHash deduplication -> Temporal chaptering -> Saliency detection ->
- * Aesthetic scoring -> Neural feature extraction -> DBSCAN clustering -> Smart enhancement.
+ * ImgCSE Core Low-Memory Curation Pipeline
+ * Orchestrates: Sequential Scaled Downsampling -> pHash Deduplication -> Temporal Chaptering ->
+ * Saliency Detection -> Aesthetic Scoring -> Spatial Feature Extraction -> Spatio-Temporal Clustering ->
+ * Smart Enhancement for Best Shots.
+ *
+ * Memory Optimized: Releases full-resolution bitmaps immediately after downsampling to prevent mobile OOM crashes.
  */
 
-import { computePHash, filterDuplicates } from "./phash.js?v=3";
-import { getImageTimestamp, groupIntoTimeChapters } from "./exif-parser.js?v=3";
-import { scoreAesthetics } from "./aesthetic.js?v=3";
-import { detectSubjectBoundingBox } from "./saliency.js?v=3";
-import { extractVisualFeatures } from "./features.js?v=3";
-import { clusterPhotosSpatioTemporal } from "./clustering.js?v=3";
-import { enhanceImage } from "./enhancer.js?v=3";
+import { computePHash, filterDuplicates } from "./phash.js?v=4";
+import { getImageTimestamp, groupIntoTimeChapters } from "./exif-parser.js?v=4";
+import { scoreAesthetics } from "./aesthetic.js?v=4";
+import { detectSubjectBoundingBox } from "./saliency.js?v=4";
+import { extractVisualFeatures } from "./features.js?v=4";
+import { clusterPhotosSpatioTemporal } from "./clustering.js?v=4";
+import { enhanceImage } from "./enhancer.js?v=4";
 
 /**
- * Loads a File into an HTMLImageElement
+ * Loads a File into a downsampled off-screen canvas & lightweight JPEG thumbnail
+ * Automatically destroys full-res objects to keep RAM usage under 30MB
+ * @param {File} file
+ * @param {number} maxDimension
+ * @returns {Promise<{canvas: HTMLCanvasElement, thumbUrl: string, width: number, height: number}>}
  */
-function loadImageFromFile(file) {
+function loadDownsampledImage(file, maxDimension = 640) {
   return new Promise((resolve, reject) => {
-    const img = new Image();
     const url = URL.createObjectURL(file);
-    img.onload = () => resolve({ img, url });
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        const origW = img.naturalWidth || img.width || 640;
+        const origH = img.naturalHeight || img.height || 480;
+
+        let scale = 1;
+        if (Math.max(origW, origH) > maxDimension) {
+          scale = maxDimension / Math.max(origW, origH);
+        }
+
+        const targetW = Math.max(32, Math.round(origW * scale));
+        const targetH = Math.max(32, Math.round(origH * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        // Generate tiny low-res JPEG thumbnail for UI grid (~15-25 KB)
+        const thumbUrl = canvas.toDataURL("image/jpeg", 0.75);
+
+        // Instantly free full-resolution image from browser memory
+        img.src = "";
+        URL.revokeObjectURL(url);
+
+        resolve({ canvas, thumbUrl, width: targetW, height: targetH });
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        reject(err);
+      }
+    };
+
     img.onerror = (e) => {
       URL.revokeObjectURL(url);
       reject(e);
     };
+
     img.src = url;
   });
 }
 
 /**
- * Runs the complete curation pipeline on a list of uploaded File objects
+ * Runs the complete low-memory curation pipeline on uploaded File objects
  * @param {Array<File>} files
  * @param {Object} options
  * @param {Function} onProgress - Callback (percent, statusText, details)
@@ -43,7 +84,7 @@ export async function runClientCuratorPipeline(files, options = {}, onProgress =
     cropRatio = "4:5"
   } = options;
 
-  // Spatio-Temporal clustering parameters from interactive sliders
+  // Spatio-Temporal clustering parameters
   const threshold = similarityThreshold;
   const maxBurstSeconds = burstWindowSeconds;
   const timeDecaySeconds = Math.max(15, Math.round(burstWindowSeconds * 0.6));
@@ -53,79 +94,71 @@ export async function runClientCuratorPipeline(files, options = {}, onProgress =
   const totalFiles = files.length;
   if (totalFiles === 0) throw new Error("No photos provided.");
 
-  // Stage 1: Load images & extract metadata (0% - 25%)
-  onProgress(5, "Reading photo metadata & dates...", `0 of ${totalFiles} loaded`);
-  const loadedPhotos = [];
+  // Stage 1 & 2: Sequential Low-Memory Downsampling, pHash & Feature Extraction (0% - 60%)
+  onProgress(5, "Analyzing photos & camera metadata...", `0 of ${totalFiles} processed`);
+  const analyzedPhotos = [];
 
   for (let i = 0; i < totalFiles; i++) {
     const file = files[i];
+
     try {
-      const [imgData, timestamp] = await Promise.all([
-        loadImageFromFile(file),
-        getImageTimestamp(file)
+      // 1. Read EXIF & Filename Camera Timestamp
+      const timestamp = await getImageTimestamp(file);
+
+      // 2. Decode into downsampled canvas & generate UI thumbnail
+      const { canvas, thumbUrl, width, height } = await loadDownsampledImage(file, 640);
+
+      // 3. Extract CV / AI features from the lightweight canvas
+      const [hash, aesthetic, bbox, features] = await Promise.all([
+        computePHash(canvas),
+        scoreAesthetics(canvas),
+        detectSubjectBoundingBox(canvas),
+        extractVisualFeatures(canvas)
       ]);
 
+      // 4. Release canvas memory immediately
+      canvas.width = 0;
+      canvas.height = 0;
+
       const photoId = `photo_${i}_${Date.now()}`;
-      loadedPhotos.push({
+      analyzedPhotos.push({
         id: photoId,
-        file,
+        file,              // Native file stream pointer (takes 0 RAM)
         name: file.name,
-        img: imgData.img,
-        originalUrl: imgData.url,
         timestamp,
+        thumbUrl,          // Tiny ~20KB data URI for gallery rendering
+        hash,
+        aesthetic,
+        bbox,
+        features,
+        width,
+        height,
         sizeBytes: file.size
       });
     } catch (err) {
-      console.warn(`Failed to decode image ${file.name}:`, err);
+      console.warn(`Failed to process photo ${file.name}:`, err);
     }
 
-    const pct = Math.round(5 + (i / totalFiles) * 20);
-    onProgress(pct, "Loading photos...", `${i + 1} of ${totalFiles} ready`);
+    const pct = Math.round(5 + ((i + 1) / totalFiles) * 55);
+    onProgress(pct, "Analyzing photos & camera metadata...", `${i + 1} of ${totalFiles} processed`);
   }
 
-  if (loadedPhotos.length === 0) {
+  if (analyzedPhotos.length === 0) {
     throw new Error("Could not decode any valid image files.");
   }
 
-  // Stage 2: pHash Duplicate Detection (25% - 40%)
-  onProgress(25, "Filtering identical & burst duplicates...", "Computing perceptual hashes");
-  const hashedPhotos = [];
+  // Stage 3: pHash Duplicate Detection (60% - 68%)
+  onProgress(62, "Filtering burst duplicates...", "Evaluating perceptual hash distances");
+  const uniquePhotos = filterDuplicates(analyzedPhotos, phashThresh);
+  const duplicatesCount = analyzedPhotos.length - uniquePhotos.length;
 
-  for (let i = 0; i < loadedPhotos.length; i++) {
-    const p = loadedPhotos[i];
-    const hash = await computePHash(p.img);
-    p.hash = hash;
-    hashedPhotos.push(p);
-
-    const pct = Math.round(25 + (i / loadedPhotos.length) * 15);
-    onProgress(pct, "Analyzing duplicates...", `${i + 1} of ${loadedPhotos.length}`);
-  }
-
-  const uniquePhotos = filterDuplicates(hashedPhotos, phashThresh);
-  const duplicatesCount = loadedPhotos.length - uniquePhotos.length;
-
-  // Stage 3: Temporal Chaptering (60% - 70%)
-  onProgress(65, "Segmenting timeline chapters...", `${uniquePhotos.length} photos sorted`);
+  // Stage 4: Timeline Sorting & Chapter Partitioning (68% - 75%)
+  onProgress(70, "Segmenting timeline chapters...", `${uniquePhotos.length} unique photos sorted`);
   uniquePhotos.sort((a, b) => a.timestamp - b.timestamp);
   const chapters = groupIntoTimeChapters(uniquePhotos, chapterGapSeconds);
 
-  // Stage 4: Saliency, Quality & Visual Feature Extraction (70% - 80%)
-  for (let i = 0; i < uniquePhotos.length; i++) {
-    const photo = uniquePhotos[i];
-    const aesthetic = await scoreAesthetics(photo.img);
-    const bbox = await detectSubjectBoundingBox(photo.img);
-    const features = extractVisualFeatures(photo.img);
-
-    photo.aesthetic = aesthetic;
-    photo.bbox = bbox;
-    photo.features = features;
-
-    const pct = Math.round(70 + (i / uniquePhotos.length) * 10);
-    onProgress(pct, "Evaluating photo quality & details...", `${i + 1} of ${uniquePhotos.length}`);
-  }
-
-  // Stage 5: Spatio-Temporal Scene Clustering & Best Shot Selection (80% - 90%)
-  onProgress(82, "Clustering scenes & picking best shots...", "Fusing visual features & burst timestamps");
+  // Stage 5: Spatio-Temporal Scene Clustering & Best Shot Selection (75% - 88%)
+  onProgress(78, "Grouping scenes & selecting best shots...", "Clustering burst takes");
   const curatedChapters = [];
   let allBestShots = [];
   let globalClusterId = 0;
@@ -177,23 +210,24 @@ export async function runClientCuratorPipeline(files, options = {}, onProgress =
     });
   }
 
-  // Stage 6: Enhance Best Shots (90% - 100%)
-  onProgress(90, "Polishing & color-grading best shots...", "Applying smart crop & vibrance");
+  // Stage 6: Enhance Best Shots On-Demand (88% - 100%)
+  onProgress(88, "Enhancing curated best shots...", "Applying smart crop & color grading");
 
   for (let i = 0; i < allBestShots.length; i++) {
     const best = allBestShots[i];
-    const enhanced = await enhanceImage(best.img, best.bbox, { cropRatio, vibranceBoost });
+    // Enhance on-demand from the file pointer (zero cumulative RAM)
+    const enhanced = await enhanceImage(best.file, best.bbox, { cropRatio, vibranceBoost });
     best.enhanced = enhanced;
 
-    const pct = Math.round(90 + (i / allBestShots.length) * 9);
-    onProgress(pct, "Enhancing curated best shots...", `${i + 1} of ${allBestShots.length}`);
+    const pct = Math.round(88 + ((i + 1) / allBestShots.length) * 11);
+    onProgress(pct, "Enhancing curated best shots...", `${i + 1} of ${allBestShots.length} enhanced`);
   }
 
   onProgress(100, "Curation Complete!", "Ready to preview & download");
 
   return {
     totalUploaded: totalFiles,
-    totalProcessed: loadedPhotos.length,
+    totalProcessed: analyzedPhotos.length,
     duplicatesFiltered: duplicatesCount,
     uniqueRetained: uniquePhotos.length,
     chaptersCount: curatedChapters.length,

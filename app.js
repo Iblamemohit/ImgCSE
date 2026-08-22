@@ -2,8 +2,8 @@
  * ImgCSE — Main Frontend Controller (100% On-Device Single Page App)
  */
 
-import { runClientCuratorPipeline } from "./js/curator.js?v=3";
-import { downloadBestShotsZip, downloadFullCuratedAlbumZip, triggerDownload } from "./js/zip-builder.js?v=3";
+import { runClientCuratorPipeline } from "./js/curator.js?v=6";
+import { downloadBestShotsZip, downloadFullCuratedAlbumZip, triggerDownload } from "./js/zip-builder.js?v=6";
 
 // Application State
 let stagedFiles = [];
@@ -370,7 +370,7 @@ function createPhotoCard(photo, scene) {
     scene.alternates.forEach(alt => {
       const thumb = document.createElement("img");
       thumb.className = "alt-thumb";
-      thumb.src = alt.originalUrl;
+      thumb.src = alt.thumbUrl;
       thumb.title = `Alternate shot (Score: ${alt.aesthetic ? alt.aesthetic.scoreDisplay : "N/A"})`;
       thumb.addEventListener("click", () => {
         triggerDownload(alt.file, alt.name);
@@ -389,7 +389,14 @@ function openModal(photo, scene) {
   modalSceneTitle.textContent = `Scene ${scene.sceneNumber} — Comparison`;
   modalScoreBadge.textContent = `Score: ${photo.aesthetic ? photo.aesthetic.scoreDisplay : 90}`;
 
-  modalImgOriginal.src = photo.originalUrl;
+  // Load raw image on-demand for inspection
+  if (photo.file) {
+    const rawUrl = URL.createObjectURL(photo.file);
+    modalImgOriginal.src = rawUrl;
+    currentModalShot._rawModalUrl = rawUrl;
+  } else {
+    modalImgOriginal.src = photo.thumbUrl;
+  }
   modalImgEnhanced.src = photo.enhanced.url;
 
   isShowingEnhancedInModal = true;
@@ -400,6 +407,10 @@ function openModal(photo, scene) {
 
 function closeModal() {
   compareModal.classList.add("hidden");
+  if (currentModalShot && currentModalShot._rawModalUrl) {
+    URL.revokeObjectURL(currentModalShot._rawModalUrl);
+    currentModalShot._rawModalUrl = null;
+  }
   currentModalShot = null;
 }
 

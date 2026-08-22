@@ -10,8 +10,24 @@ export async function enhanceImage(imageSource, bbox = null, options = {}) {
     preset = "natural"
   } = options;
 
-  const origW = imageSource.naturalWidth || imageSource.width;
-  const origH = imageSource.naturalHeight || imageSource.height;
+  let imgElement = imageSource;
+  let shouldRevoke = false;
+  let objectUrl = null;
+
+  // Support File or Blob input with automatic memory release
+  if (imageSource instanceof File || imageSource instanceof Blob) {
+    objectUrl = URL.createObjectURL(imageSource);
+    imgElement = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = (e) => reject(e);
+      img.src = objectUrl;
+    });
+    shouldRevoke = true;
+  }
+
+  const origW = imgElement.naturalWidth || imgElement.width;
+  const origH = imgElement.naturalHeight || imgElement.height;
 
   // 1. Calculate Crop Coordinates
   let cropX = 0, cropY = 0, cropW = origW, cropH = origH;
@@ -45,13 +61,19 @@ export async function enhanceImage(imageSource, bbox = null, options = {}) {
     cropY = Math.max(0, Math.min(Math.round(cy - cropH / 2), origH - cropH));
   }
 
-  // 2. Draw cropped region to full-res canvas
+  // 2. Draw cropped region to canvas
   const canvas = document.createElement("canvas");
   canvas.width = cropW;
   canvas.height = cropH;
   const ctx = canvas.getContext("2d");
 
-  ctx.drawImage(imageSource, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  ctx.drawImage(imgElement, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+  // Immediately release heavy source image from memory
+  if (shouldRevoke && objectUrl) {
+    imgElement.src = "";
+    URL.revokeObjectURL(objectUrl);
+  }
 
   // 3. Color Grading & Post-Processing
   if (vibranceBoost > 0) {
