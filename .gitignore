@@ -25,3 +25,6 @@ dataset_curated/
 
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
+
+# Graphify Knowledge Graph
+graphify-out/

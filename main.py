@@ -13,25 +13,21 @@ import torchvision.models as models
 import torchvision.transforms as transforms
 import ssl
 from datetime import datetime
-from collections import Counter
 
 # Temporary bypass for macOS SSL certificate issues during PyTorch download
 ssl._create_default_https_context = ssl._create_unverified_context
 
 class SubjectAwareCurator:
-    def __init__(self, phash_thresh=4, dbscan_eps=0.30, min_samples=1, time_gap_threshold=1800):
+    def __init__(self, phash_thresh=4, dbscan_eps=0.45, min_samples=1, time_gap_threshold=600):
         self.phash_thresh = phash_thresh
         self.dbscan_eps = dbscan_eps
         self.min_samples = min_samples
         self.time_gap_threshold = time_gap_threshold
         
-        print("Initializing Pipeline and loading Deep Learning models...")
+        print("Initializing Pipeline and loading feature models...")
         self.weights = models.MobileNet_V3_Small_Weights.DEFAULT
         self.model = models.mobilenet_v3_small(weights=self.weights)
         self.model.eval()
-        
-        # Load the human-readable category names (e.g., "volcano", "suspension bridge")
-        self.categories = self.weights.meta["categories"]
         
         self.transform = transforms.Compose([
             transforms.Resize(256),
@@ -52,24 +48,15 @@ class SubjectAwareCurator:
             pass
         return os.path.getmtime(image_path)
 
-    def isolate_subject_and_classify(self, image_path):
+    def isolate_subject(self, image_path):
         """
-        Uses U^2-Net to isolate subjects and bounding boxes.
-        Also uses MobileNet to generate a semantic label for the folder names.
+        Uses U^2-Net to isolate subjects and bounding boxes for smart crop & feature extraction.
         """
         bbox = None
-        predicted_class = "scene"
+        raw_img = Image.open(image_path).convert('RGB')
         
         try:
-            # 1. Generate Semantic Label
-            raw_img = Image.open(image_path).convert('RGB')
-            tensor = self.transform(raw_img).unsqueeze(0)
-            with torch.no_grad():
-                pred = self.model(tensor)
-                class_id = pred.argmax().item()
-                predicted_class = self.categories[class_id].replace(" ", "_").replace(",", "")
-
-            # 2. Saliency Detection
+            # Saliency Detection
             with open(image_path, 'rb') as i:
                 input_data = i.read()
             subject_bytes = remove(input_data)
@@ -81,7 +68,7 @@ class SubjectAwareCurator:
             
             # Landscape fallback
             if (opaque_pixels / total_pixels) < 0.10:
-                return raw_img, None, predicted_class
+                return raw_img, None
             
             # Tight bounding box crop
             bbox = img_rgba.getbbox()
@@ -92,11 +79,11 @@ class SubjectAwareCurator:
             background = Image.new('RGB', img_rgba.size, (255, 255, 255))
             background.paste(img_rgba, mask=alpha_channel) 
             
-            return background, bbox, predicted_class
+            return background, bbox
             
         except Exception as e:
             print(f"Saliency error on {image_path}: {e}")
-            return Image.open(image_path).convert('RGB'), None, "scene"
+            return raw_img, None
 
     def extract_subject_features(self, subject_img):
         tensor = self.transform(subject_img).unsqueeze(0)
@@ -219,18 +206,15 @@ class SubjectAwareCurator:
             features_list = []
             valid_paths = []
             bboxes = {}
-            semantics = {}
             
             for path in chapter_paths:
-                # Upgraded to extract the image, bounding box, and the semantic label
-                subject_img, bbox, category = self.isolate_subject_and_classify(path)
+                subject_img, bbox = self.isolate_subject(path)
                 if subject_img is None: continue
                 
                 feat = self.extract_subject_features(subject_img)
                 features_list.append(feat)
                 valid_paths.append(path)
                 bboxes[path] = bbox
-                semantics[path] = category
 
             if not valid_paths:
                 continue
@@ -239,8 +223,29 @@ class SubjectAwareCurator:
                 labels = [0]
             else:
                 scaled_features = StandardScaler().fit_transform(np.array(features_list))
-                dbscan = DBSCAN(eps=self.dbscan_eps, min_samples=self.min_samples, metric='cosine')
-                labels = dbscan.fit_predict(scaled_features)
+                n = len(valid_paths)
+                dist_matrix = np.zeros((n, n), dtype=np.float32)
+                timestamps = [self.get_image_timestamp(p) for p in valid_paths]
+                
+                # Compute pairwise cosine distance
+                dot = np.dot(scaled_features, scaled_features.T)
+                norms = np.linalg.norm(scaled_features, axis=1, keepdims=True)
+                cos_sim = dot / np.maximum(np.dot(norms, norms.T), 1e-7)
+                cos_dist = np.clip(1.0 - cos_sim, 0.0, 1.0)
+                
+                for i in range(n):
+                    for j in range(i + 1, n):
+                        dt = abs(timestamps[i] - timestamps[j])
+                        if dt > 15:  # 15 sec burst cutoff window
+                            d = 1.0
+                        else:
+                            d_temp = 1.0 - np.exp(-dt / 15.0)
+                            d = 0.55 * cos_dist[i, j] + 0.45 * d_temp
+                        dist_matrix[i, j] = d
+                        dist_matrix[j, i] = d
+
+                dbscan = DBSCAN(eps=self.dbscan_eps, min_samples=self.min_samples, metric='precomputed')
+                labels = dbscan.fit_predict(dist_matrix)
 
             clusters = {}
             for path, label in zip(valid_paths, labels):
@@ -253,14 +258,11 @@ class SubjectAwareCurator:
                     for p in paths: shutil.copy(p, folder)
                     continue
                 
-                # --- SEMANTIC FOLDER NAMING ---
-                # Find the most commonly predicted object in this cluster
-                cluster_labels = [semantics[p] for p in paths]
-                dominant_label = Counter(cluster_labels).most_common(1)[0][0]
-                
-                cluster_folder = os.path.join(output_dir, f"Chapter_{chapter_idx}_{dominant_label.title()}_{global_cluster_id}")
-                os.makedirs(cluster_folder, exist_ok=True)
+                # Clean Scene Folder Naming
+                scene_number = global_cluster_id + 1
                 global_cluster_id += 1
+                cluster_folder = os.path.join(output_dir, f"Chapter_{chapter_idx + 1}_Scene_{scene_number}")
+                os.makedirs(cluster_folder, exist_ok=True)
                 
                 scored_photos = [(self.score_aesthetics(p), p) for p in paths]
                 scored_photos.sort(key=lambda x: x[0], reverse=True)
@@ -276,7 +278,7 @@ class SubjectAwareCurator:
                 # 2. Save the Enhanced Best Shot
                 best_name = f"ENHANCED_BEST_SCORE_{int(best_score)}_{os.path.basename(best_path)}"
                 best_output_path = os.path.join(cluster_folder, best_name)
-                print(f"    -> Enhancing Best Shot: {dominant_label}...")
+                print(f"    -> Enhancing Best Shot for Scene {scene_number}...")
                 self.enhance_best_shot(best_path, best_output_path, bboxes[best_path])
                 
                 if len(scored_photos) > 1:
@@ -294,7 +296,7 @@ if __name__ == "__main__":
     INPUT_DIR = "/Users/mohit/Documents/imgcase/dataset"
     OUTPUT_DIR = "/Users/mohit/Documents/imgcase/dataset_curated"
 
-    # Initialize and run the standalone pipeline
-    curator = SubjectAwareCurator(phash_thresh=4, dbscan_eps=0.30, min_samples=1, time_gap_threshold=1800)
+    # Initialize and run the standalone pipeline with 15s burst & 10-minute chapter gap
+    curator = SubjectAwareCurator(phash_thresh=4, dbscan_eps=0.45, min_samples=1, time_gap_threshold=600)
     curator.run_pipeline(INPUT_DIR, OUTPUT_DIR)
 
