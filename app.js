@@ -1,15 +1,18 @@
 /**
- * ImgCSE — Main Frontend Controller (100% On-Device Single Page App)
+ * ImgCSE — Main Frontend Controller
  */
 
-import { runClientCuratorPipeline } from "./js/curator.js?v=6";
-import { downloadBestShotsZip, downloadFullCuratedAlbumZip, triggerDownload } from "./js/zip-builder.js?v=6";
+import { runClientCuratorPipeline } from "./js/curator.js?v=7";
+import { downloadBestShotsZip, downloadFullCuratedAlbumZip, triggerDownload } from "./js/zip-builder.js?v=7";
 
 // Application State
 let stagedFiles = [];
 let curationResults = null;
-let currentModalShot = null;
+let currentModalScene = null;
+let currentScenePhotos = [];
+let currentModalPhotoIndex = 0;
 let isShowingEnhancedInModal = true;
+let activeModalRawUrl = null;
 
 // DOM Elements
 const screenUpload = document.getElementById("screen-upload");
@@ -66,12 +69,18 @@ const compareModal = document.getElementById("compare-modal");
 const closeModalBtn = document.getElementById("close-modal-btn");
 const modalSceneTitle = document.getElementById("modal-scene-title");
 const modalScoreBadge = document.getElementById("modal-score-badge");
+const modalPhotoName = document.getElementById("modal-photo-name");
+const modalCounterBadge = document.getElementById("modal-counter-badge");
 const modalImgOriginal = document.getElementById("modal-img-original");
 const modalImgEnhanced = document.getElementById("modal-img-enhanced");
+const modalPrevBtn = document.getElementById("modal-prev-btn");
+const modalNextBtn = document.getElementById("modal-next-btn");
 const toggleViewBtn = document.getElementById("toggle-view-btn");
 const toggleViewText = document.getElementById("toggle-view-text");
+const modalToggleControls = document.getElementById("modal-toggle-controls");
+const modalFilmstrip = document.getElementById("modal-filmstrip");
+const modalDownloadCurrentBtn = document.getElementById("modal-download-current-btn");
 const modalDownloadEnhancedBtn = document.getElementById("modal-download-enhanced-btn");
-const modalDownloadRawBtn = document.getElementById("modal-download-raw-btn");
 const toast = document.getElementById("toast");
 
 // ================= Event Listeners =================
@@ -121,7 +130,7 @@ settingsToggle.addEventListener("click", () => {
 settingBurst.addEventListener("input", () => {
   const val = parseInt(settingBurst.value, 10);
   if (val >= 60) {
-    const mins = (val / 60).toFixed(1).replace(".0", "");
+    const mins = (val / 60).toFixed(val % 60 === 0 ? 0 : 1);
     valBurst.textContent = `${val}s (${mins}m)`;
   } else {
     valBurst.textContent = `${val} sec`;
@@ -144,35 +153,34 @@ settingChapterGap.addEventListener("input", () => {
 });
 
 settingVibrance.addEventListener("input", () => {
-  const val = parseInt(settingVibrance.value, 10);
-  if (val === 0) valVibrance.textContent = "0% (Raw)";
-  else valVibrance.textContent = `+${val}%`;
+  valVibrance.textContent = `+${settingVibrance.value}%`;
 });
 
-// Segmented Buttons for Crop
+// Segmented Aspect Ratio Control
 cropSegmentedBtns.forEach(btn => {
   btn.addEventListener("click", () => {
     cropSegmentedBtns.forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
-    settingCrop.value = btn.getAttribute("data-value");
+    settingCrop.value = btn.dataset.value;
   });
 });
 
-// Start Curation
+// Start Curation Button
 startCurationBtn.addEventListener("click", () => {
   if (stagedFiles.length === 0) return;
   startCurationProcess();
 });
 
-// Reset & Curate More
+// Start Over Button
 startOverBtn.addEventListener("click", () => {
   stagedFiles = [];
   curationResults = null;
+  fileInput.value = "";
   renderStagedStrip();
   showScreen("upload");
 });
 
-// ZIP Download Handlers
+// ZIP Download Buttons
 downloadBestZipBtn.addEventListener("click", async () => {
   if (!curationResults) return;
   showToast("Packing Best Shots ZIP...");
@@ -207,24 +215,47 @@ compareModal.addEventListener("click", (e) => {
   if (e.target === compareModal) closeModal();
 });
 
+modalPrevBtn.addEventListener("click", () => {
+  if (currentScenePhotos.length <= 1) return;
+  const newIndex = (currentModalPhotoIndex - 1 + currentScenePhotos.length) % currentScenePhotos.length;
+  selectModalPhoto(newIndex);
+});
+
+modalNextBtn.addEventListener("click", () => {
+  if (currentScenePhotos.length <= 1) return;
+  const newIndex = (currentModalPhotoIndex + 1) % currentScenePhotos.length;
+  selectModalPhoto(newIndex);
+});
+
 toggleViewBtn.addEventListener("click", toggleModalComparison);
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !compareModal.classList.contains("hidden")) {
+  if (compareModal.classList.contains("hidden")) return;
+
+  if (e.key === "Escape") {
     closeModal();
-  } else if (e.code === "Space" && !compareModal.classList.contains("hidden")) {
+  } else if (e.key === "ArrowLeft") {
+    modalPrevBtn.click();
+  } else if (e.key === "ArrowRight") {
+    modalNextBtn.click();
+  } else if (e.code === "Space") {
     e.preventDefault();
     toggleModalComparison();
   }
 });
 
-modalDownloadEnhancedBtn.addEventListener("click", () => {
-  if (!currentModalShot) return;
-  triggerDownload(currentModalShot.enhanced.blob, `Enhanced_${currentModalShot.name}`);
+modalDownloadCurrentBtn.addEventListener("click", () => {
+  const photo = currentScenePhotos[currentModalPhotoIndex];
+  if (!photo) return;
+  triggerDownload(photo.file, photo.name);
+  showToast(`Downloaded ${photo.name}`);
 });
 
-modalDownloadRawBtn.addEventListener("click", () => {
-  if (!currentModalShot) return;
-  triggerDownload(currentModalShot.file, `Raw_${currentModalShot.name}`);
+modalDownloadEnhancedBtn.addEventListener("click", () => {
+  const bestShot = currentModalScene.bestShot;
+  if (!bestShot || !bestShot.enhanced) return;
+  triggerDownload(bestShot.enhanced.blob, `Enhanced_${bestShot.name}`);
+  showToast("Downloaded Enhanced Best Shot!");
 });
 
 // ================= Core Workflow Functions =================
@@ -264,8 +295,9 @@ function renderStagedStrip() {
   previewSlice.forEach(file => {
     const img = document.createElement("img");
     img.className = "staged-thumb";
-    img.src = URL.createObjectURL(file);
-    img.onload = () => URL.revokeObjectURL(img.src);
+    const url = URL.createObjectURL(file);
+    img.src = url;
+    img.onload = () => URL.revokeObjectURL(url);
     stagedThumbsStrip.appendChild(img);
   });
 }
@@ -327,8 +359,8 @@ function createPhotoCard(photo, scene) {
   const sceneTitle = `Scene ${scene.sceneNumber}`;
 
   card.innerHTML = `
-    <div class="photo-card-media">
-      <img src="${photo.enhanced.url}" alt="${photo.name}" class="photo-card-img" loading="lazy">
+    <div class="photo-card-media" title="Click to inspect this scene">
+      <img src="${photo.enhanced ? photo.enhanced.url : photo.thumbUrl}" alt="${photo.name}" class="photo-card-img" loading="lazy">
       <div class="card-top-badges">
         <span class="badge-label">${sceneTitle}</span>
         <span class="badge-score">⭐ ${score}</span>
@@ -341,10 +373,10 @@ function createPhotoCard(photo, scene) {
       </div>
       <div class="card-action-row">
         <button type="button" class="btn-card-action btn-compare-action">
-          👁️ Compare
+          👁️ Inspect Scene
         </button>
         <button type="button" class="btn-card-action btn-card-download btn-download-action">
-          ⬇️ Save
+          ⬇️ Save Best
         </button>
       </div>
       ${scene.alternates.length > 0 ? `
@@ -355,25 +387,30 @@ function createPhotoCard(photo, scene) {
     </div>
   `;
 
-  // Bind Card Buttons
+  // Bind Card Media and Compare Click
+  const cardMedia = card.querySelector(".photo-card-media");
+  cardMedia.addEventListener("click", () => openModal(photo, scene));
+
   const compareBtn = card.querySelector(".btn-compare-action");
   compareBtn.addEventListener("click", () => openModal(photo, scene));
 
   const downloadBtn = card.querySelector(".btn-download-action");
-  downloadBtn.addEventListener("click", () => {
-    triggerDownload(photo.enhanced.blob, `Best_Shot_Scene_${scene.sceneNumber}.jpg`);
+  downloadBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    triggerDownload(photo.enhanced ? photo.enhanced.blob : photo.file, `Best_Shot_Scene_${scene.sceneNumber}.jpg`);
   });
 
   // Render Alternates Thumbnails if present
   if (scene.alternates.length > 0) {
     const altsContainer = card.querySelector(`#alts-${scene.sceneId}`);
-    scene.alternates.forEach(alt => {
+    scene.alternates.forEach((alt, altIdx) => {
       const thumb = document.createElement("img");
       thumb.className = "alt-thumb";
       thumb.src = alt.thumbUrl;
-      thumb.title = `Alternate shot (Score: ${alt.aesthetic ? alt.aesthetic.scoreDisplay : "N/A"})`;
-      thumb.addEventListener("click", () => {
-        triggerDownload(alt.file, alt.name);
+      thumb.title = `Alternate #${altIdx + 1} (Score: ${alt.aesthetic ? alt.aesthetic.scoreDisplay : "N/A"}) — Click to view`;
+      thumb.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openModal(alt, scene);
       });
       altsContainer.appendChild(thumb);
     });
@@ -384,43 +421,111 @@ function createPhotoCard(photo, scene) {
 
 // ================= Modal Functions =================
 
-function openModal(photo, scene) {
-  currentModalShot = photo;
-  modalSceneTitle.textContent = `Scene ${scene.sceneNumber} — Comparison`;
-  modalScoreBadge.textContent = `Score: ${photo.aesthetic ? photo.aesthetic.scoreDisplay : 90}`;
+function openModal(initialPhoto, scene) {
+  currentModalScene = scene;
+  // Build unified list of all photos in this scene (Best Shot first, then Alternates)
+  currentScenePhotos = [scene.bestShot, ...scene.alternates];
 
-  // Load raw image on-demand for inspection
-  if (photo.file) {
-    const rawUrl = URL.createObjectURL(photo.file);
-    modalImgOriginal.src = rawUrl;
-    currentModalShot._rawModalUrl = rawUrl;
-  } else {
-    modalImgOriginal.src = photo.thumbUrl;
-  }
-  modalImgEnhanced.src = photo.enhanced.url;
+  let targetIndex = currentScenePhotos.findIndex(p => p.id === initialPhoto.id);
+  if (targetIndex < 0) targetIndex = 0;
 
-  isShowingEnhancedInModal = true;
-  updateModalToggleState();
+  // Render the bottom filmstrip carousel
+  renderModalFilmstrip();
+
+  // Select and display the target photo
+  selectModalPhoto(targetIndex);
 
   compareModal.classList.remove("hidden");
 }
 
+function renderModalFilmstrip() {
+  modalFilmstrip.innerHTML = "";
+
+  currentScenePhotos.forEach((photo, idx) => {
+    const isBest = idx === 0;
+    const item = document.createElement("div");
+    item.className = "filmstrip-item";
+    item.title = `${isBest ? "⭐ Best Shot" : `Alternate #${idx}`} (Score: ${photo.aesthetic ? photo.aesthetic.scoreDisplay : "N/A"})`;
+
+    item.innerHTML = `
+      <img src="${photo.thumbUrl}" alt="${photo.name}" class="filmstrip-img">
+      <span class="filmstrip-badge ${isBest ? "best-badge" : ""}">${isBest ? "BEST" : `#${idx}`}</span>
+    `;
+
+    item.addEventListener("click", () => selectModalPhoto(idx));
+    modalFilmstrip.appendChild(item);
+  });
+}
+
+function selectModalPhoto(index) {
+  currentModalPhotoIndex = index;
+  const photo = currentScenePhotos[index];
+  const isBestShot = index === 0;
+
+  // Clean up any previous object URL
+  if (activeModalRawUrl) {
+    URL.revokeObjectURL(activeModalRawUrl);
+    activeModalRawUrl = null;
+  }
+
+  // Header info
+  modalSceneTitle.textContent = `Scene ${currentModalScene.sceneNumber}`;
+  const scoreVal = photo.aesthetic ? photo.aesthetic.scoreDisplay : 90;
+  modalScoreBadge.textContent = isBestShot ? `⭐ Score: ${scoreVal} (Best Shot)` : `⭐ Score: ${scoreVal} (Alternate #${index})`;
+  modalPhotoName.textContent = photo.name;
+  modalCounterBadge.textContent = `${index + 1} of ${currentScenePhotos.length}`;
+
+  // Load raw image on-demand
+  if (photo.file) {
+    activeModalRawUrl = URL.createObjectURL(photo.file);
+    modalImgOriginal.src = activeModalRawUrl;
+  } else {
+    modalImgOriginal.src = photo.thumbUrl;
+  }
+
+  // Handle Best Shot enhanced vs raw toggle
+  if (isBestShot && photo.enhanced) {
+    modalImgEnhanced.src = photo.enhanced.url;
+    modalToggleControls.classList.remove("hidden");
+    modalDownloadEnhancedBtn.classList.remove("hidden");
+    isShowingEnhancedInModal = true;
+  } else {
+    modalToggleControls.classList.add("hidden");
+    modalDownloadEnhancedBtn.classList.add("hidden");
+    isShowingEnhancedInModal = false;
+  }
+
+  updateModalToggleState();
+
+  // Highlight active filmstrip item
+  const filmstripItems = modalFilmstrip.querySelectorAll(".filmstrip-item");
+  filmstripItems.forEach((item, idx) => {
+    item.classList.toggle("active", idx === index);
+  });
+}
+
 function closeModal() {
   compareModal.classList.add("hidden");
-  if (currentModalShot && currentModalShot._rawModalUrl) {
-    URL.revokeObjectURL(currentModalShot._rawModalUrl);
-    currentModalShot._rawModalUrl = null;
+  if (activeModalRawUrl) {
+    URL.revokeObjectURL(activeModalRawUrl);
+    activeModalRawUrl = null;
   }
-  currentModalShot = null;
+  currentModalScene = null;
+  currentScenePhotos = [];
 }
 
 function toggleModalComparison() {
+  const isBestShot = currentModalPhotoIndex === 0;
+  if (!isBestShot) return;
+
   isShowingEnhancedInModal = !isShowingEnhancedInModal;
   updateModalToggleState();
 }
 
 function updateModalToggleState() {
-  if (isShowingEnhancedInModal) {
+  const isBestShot = currentModalPhotoIndex === 0;
+
+  if (isBestShot && isShowingEnhancedInModal) {
     modalImgEnhanced.classList.add("active");
     modalImgOriginal.classList.remove("active");
     toggleViewText.textContent = "✨ Showing: Enhanced (4:5 Crop)";
@@ -428,7 +533,7 @@ function updateModalToggleState() {
   } else {
     modalImgEnhanced.classList.remove("active");
     modalImgOriginal.classList.add("active");
-    toggleViewText.textContent = "📷 Showing: Original";
+    toggleViewText.textContent = isBestShot ? "📷 Showing: Original" : `📷 Alternate #${currentModalPhotoIndex}`;
     toggleViewBtn.style.borderColor = "var(--text-muted)";
   }
 }

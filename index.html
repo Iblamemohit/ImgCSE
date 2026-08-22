@@ -42,7 +42,7 @@
       <section id="screen-upload" class="view-screen active">
         <div class="hero-section">
           <h2 class="hero-title">Curate photo dumps <span class="gradient-text">effortlessly</span></h2>
-          <p class="hero-subtitle">Filter burst duplicates, group scenes, and enhance the sharpest shots.</p>
+          <p class="hero-subtitle">IMGCSE give you your best trip photos from the duplicates and enchances them</p>
         </div>
 
         <!-- Upload Dropzone -->
@@ -245,39 +245,54 @@
 
     </main>
 
-    <!-- Interactive Before / After Modal -->
+    <!-- Interactive Scene Photo Viewer & Comparison Modal -->
     <div id="compare-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
       <div class="modal-card">
         <div class="modal-header">
           <div class="modal-title-group">
-            <h3 id="modal-scene-title" class="modal-title">Scene Comparison</h3>
-            <span id="modal-score-badge" class="badge-score">Score: 95</span>
+            <h3 id="modal-scene-title" class="modal-title">Scene 1</h3>
+            <span id="modal-score-badge" class="badge-score">⭐ Score: 95</span>
+            <span id="modal-photo-name" class="modal-photo-name">photo.jpg</span>
           </div>
           <button type="button" id="close-modal-btn" class="btn-icon-close" aria-label="Close">✕</button>
         </div>
 
         <div class="modal-body">
           <div class="compare-view-container" id="compare-view-container">
-            <!-- Interactive Split / Toggle Viewer -->
+            <!-- Interactive Image Viewport with Nav Arrows -->
             <div class="compare-image-wrap">
-              <img id="modal-img-original" class="compare-img original" alt="Original Photo">
-              <img id="modal-img-enhanced" class="compare-img enhanced active" alt="Enhanced Best Shot">
+              <button type="button" id="modal-prev-btn" class="modal-nav-arrow prev-arrow" aria-label="Previous Photo">◀</button>
+              <img id="modal-img-original" class="compare-img original" alt="Selected Photo">
+              <img id="modal-img-enhanced" class="compare-img enhanced" alt="Enhanced Best Shot">
+              <button type="button" id="modal-next-btn" class="modal-nav-arrow next-arrow" aria-label="Next Photo">▶</button>
             </div>
 
-            <div class="compare-controls">
+            <!-- View Toggle Controls (for Best Shot) -->
+            <div class="compare-controls" id="modal-toggle-controls">
               <button type="button" id="toggle-view-btn" class="btn-toggle-active">
-                <span id="toggle-view-text">✨ Enhanced</span>
+                <span id="toggle-view-text">✨ Enhanced (4:5 Crop)</span>
               </button>
+            </div>
+
+            <!-- Scene Filmstrip Carousel to inspect all alternates & duplicates -->
+            <div class="modal-filmstrip-section" id="modal-filmstrip-section">
+              <div class="filmstrip-label-row">
+                <span class="filmstrip-label">All Shots in this Scene (Click to view):</span>
+                <span id="modal-counter-badge" class="filmstrip-counter">1 of 1</span>
+              </div>
+              <div class="modal-filmstrip" id="modal-filmstrip">
+                <!-- Dynamically populated thumbnails -->
+              </div>
             </div>
           </div>
         </div>
 
         <div class="modal-footer">
-          <button type="button" id="modal-download-enhanced-btn" class="btn-primary btn-small">
-            ⬇️ Download Enhanced
+          <button type="button" id="modal-download-current-btn" class="btn-secondary btn-small">
+            ⬇️ Download This Photo
           </button>
-          <button type="button" id="modal-download-raw-btn" class="btn-secondary btn-small">
-            Original Photo
+          <button type="button" id="modal-download-enhanced-btn" class="btn-primary btn-small">
+            ✨ Download Enhanced
           </button>
         </div>
       </div>
@@ -286,17 +301,22 @@
     <!-- App Footer -->
     <footer class="app-footer">
       <div class="footer-content">
-        <p class="footer-text">Built by <a href="https://github.com/Iblamemohit" target="_blank" rel="noopener noreferrer" class="footer-link">Mohit</a></p>
+        <p class="footer-text">Built by <a href="https://github.com/Iblamemohit" target="_blank"
+            rel="noopener noreferrer" class="footer-link">Mohit</a></p>
         <div class="footer-links">
-          <a href="https://github.com/Iblamemohit" target="_blank" rel="noopener noreferrer" class="social-link" title="GitHub">
+          <a href="https://github.com/Iblamemohit" target="_blank" rel="noopener noreferrer" class="social-link"
+            title="GitHub">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+              <path
+                d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
             </svg>
             <span>GitHub</span>
           </a>
-          <a href="https://www.linkedin.com/in/iblamemohit" target="_blank" rel="noopener noreferrer" class="social-link" title="LinkedIn">
+          <a href="https://www.linkedin.com/in/iblamemohit" target="_blank" rel="noopener noreferrer"
+            class="social-link" title="LinkedIn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
+              <path
+                d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" />
             </svg>
             <span>LinkedIn</span>
           </a>
