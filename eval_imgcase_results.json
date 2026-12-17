@@ -1,0 +1,166 @@
+{
+  "dataset_summary": {
+    "total_images": 112,
+    "total_scenes": 65,
+    "multi_photo_scenes": 28,
+    "singleton_scenes": 37
+  },
+  "scene_clustering": {
+    "dataset_curated_baseline": {
+      "N": 106,
+      "ARI": 0.08737194198203063,
+      "NMI": 0.8468293034312067,
+      "Cluster_Purity": 0.7075471698113207,
+      "Homogeneity": 0.8034035010602654,
+      "Completeness": 0.895217883827904,
+      "V_Measure": 0.8468293034312065,
+      "Singleton_Rate": 0.7580645161290323
+    },
+    "fixed_pipeline_true_timestamps": {
+      "N": 112,
+      "ARI": 0.724793388429752,
+      "NMI": 0.9745765674001847,
+      "Cluster_Purity": 1.0,
+      "Homogeneity": 0.9999999999999998,
+      "Completeness": 0.9504137865557496,
+      "V_Measure": 0.9745765674001847,
+      "Num_Clusters": 75,
+      "Singletons": 45,
+      "Singleton_Rate": 0.6
+    },
+    "feat_latency_p50_ms": 151.1113544984255,
+    "feat_latency_p95_ms": 557.6137019117596
+  },
+  "phash_deduplication": {
+    "threshold_sweep": {
+      "0": {
+        "threshold": 0,
+        "TP": 0,
+        "FP": 0,
+        "FN": 20,
+        "TN": 6113,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "fpr": 0.0
+      },
+      "2": {
+        "threshold": 2,
+        "TP": 4,
+        "FP": 0,
+        "FN": 16,
+        "TN": 6113,
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1_score": 0.33333333333333337,
+        "fpr": 0.0
+      },
+      "4": {
+        "threshold": 4,
+        "TP": 5,
+        "FP": 0,
+        "FN": 15,
+        "TN": 6113,
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1_score": 0.4,
+        "fpr": 0.0
+      },
+      "6": {
+        "threshold": 6,
+        "TP": 6,
+        "FP": 0,
+        "FN": 14,
+        "TN": 6113,
+        "precision": 1.0,
+        "recall": 0.3,
+        "f1_score": 0.4615384615384615,
+        "fpr": 0.0
+      },
+      "8": {
+        "threshold": 8,
+        "TP": 7,
+        "FP": 0,
+        "FN": 13,
+        "TN": 6113,
+        "precision": 1.0,
+        "recall": 0.35,
+        "f1_score": 0.5185185185185185,
+        "fpr": 0.0
+      },
+      "10": {
+        "threshold": 10,
+        "TP": 8,
+        "FP": 0,
+        "FN": 12,
+        "TN": 6113,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1_score": 0.5714285714285715,
+        "fpr": 0.0
+      },
+      "12": {
+        "threshold": 12,
+        "TP": 8,
+        "FP": 1,
+        "FN": 12,
+        "TN": 6112,
+        "precision": 0.8888888888888888,
+        "recall": 0.4,
+        "f1_score": 0.5517241379310346,
+        "fpr": 0.0001635858007524947
+      }
+    },
+    "latency_p50_ms": 135.93845852301456,
+    "latency_p95_ms": 506.8224399117753,
+    "recommended_tau": 4,
+    "metrics_at_tau_4": {
+      "threshold": 4,
+      "TP": 5,
+      "FP": 0,
+      "FN": 15,
+      "TN": 6113,
+      "precision": 1.0,
+      "recall": 0.25,
+      "f1_score": 0.4,
+      "fpr": 0.0
+    }
+  },
+  "blur_and_aesthetics": {
+    "num_burst_scenes": 28,
+    "median_best_margin_pct": 67.0431213904558,
+    "mean_best_margin_pct": 266.00524251537456,
+    "median_sharpness_advantage": 2.0247944583477864,
+    "diverse_blur_test": {
+      "N_scenes": 20,
+      "monotonic_pass_rate": 1.0,
+      "mean_spearman_rho": 1.0,
+      "retention_by_sigma": {
+        "0.0": 1.0,
+        "0.5": 0.7149514058713505,
+        "1.0": 0.41656653878414207,
+        "2.0": 0.2951160295263123,
+        "4.0": 0.2639470890293283,
+        "8.0": 0.2553515194830014
+      }
+    }
+  },
+  "component_latency": {
+    "pHash (64-bit)": {
+      "p50": 135.4339789832011,
+      "p95": 171.5236062329495
+    },
+    "Aesthetic Scoring (Laplacian+Contrast)": {
+      "p50": 187.11122899549082,
+      "p95": 246.45022688782768
+    },
+    "MobileNetV3 (576-D Features)": {
+      "p50": 149.60868799244054,
+      "p95": 185.76803546166045
+    },
+    "rembg U^2-Net (Saliency Segmentation)": {
+      "p50": 2046.1364375369158,
+      "p95": 3635.7898563990593
+    }
+  }
+}

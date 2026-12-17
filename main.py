@@ -50,40 +50,37 @@ class SubjectAwareCurator:
 
     def isolate_subject(self, image_path):
         """
-        Uses U^2-Net to isolate subjects and bounding boxes for smart crop & feature extraction.
+        Uses U^2-Net to isolate foreground subject masks and bounding boxes for smart crop & clarity scoring.
         """
-        bbox = None
         raw_img = Image.open(image_path).convert('RGB')
-        
+
         try:
-            # Saliency Detection
             with open(image_path, 'rb') as i:
                 input_data = i.read()
             subject_bytes = remove(input_data)
             img_rgba = Image.open(io.BytesIO(subject_bytes)).convert("RGBA")
-            
-            alpha_channel = img_rgba.split()[3]
-            opaque_pixels = sum(1 for p in alpha_channel.getdata() if p > 0)
-            total_pixels = alpha_channel.size[0] * alpha_channel.size[1]
-            
-            # Landscape fallback
-            if (opaque_pixels / total_pixels) < 0.10:
-                return raw_img, None
-            
-            # Tight bounding box crop
-            bbox = img_rgba.getbbox()
-            if bbox:
-                img_rgba = img_rgba.crop(bbox)
-                alpha_channel = img_rgba.split()[3] 
 
-            background = Image.new('RGB', img_rgba.size, (255, 255, 255))
-            background.paste(img_rgba, mask=alpha_channel) 
-            
-            return background, bbox
-            
+            alpha_arr = np.array(img_rgba.split()[3])
+            fg_mask = alpha_arr >= 128
+
+            # Landscape / no-subject fallback (require >= 2% confident foreground)
+            if fg_mask.mean() < 0.02:
+                return raw_img, None, None
+
+            # Tight bounding box from >= 0.50 confidence mask (avoids alpha-tail halo inflation)
+            ys, xs = np.where(fg_mask)
+            bbox = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+
+            img_cropped = img_rgba.crop(bbox)
+            alpha_crop = img_cropped.split()[3]
+            background = Image.new('RGB', img_cropped.size, (255, 255, 255))
+            background.paste(img_cropped, mask=alpha_crop)
+
+            return background, bbox, fg_mask
+
         except Exception as e:
             print(f"Saliency error on {image_path}: {e}")
-            return raw_img, None
+            return raw_img, None, None
 
     def extract_subject_features(self, subject_img):
         tensor = self.transform(subject_img).unsqueeze(0)
@@ -93,12 +90,18 @@ class SubjectAwareCurator:
             features = torch.flatten(features, 1)
         return features.numpy().flatten()
 
-    def score_aesthetics(self, image_path):
+    def score_aesthetics(self, image_path, subject_mask=None):
+        """Scores frame clarity via Laplacian variance & contrast inside subject_mask (or full frame)."""
         try:
             img = cv2.imread(image_path)
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            sharpness = cv2.Laplacian(gray, cv2.CV_64F).var()
-            contrast = gray.std()
+            lap = cv2.Laplacian(gray, cv2.CV_64F)
+            if subject_mask is not None and subject_mask.shape == gray.shape and np.count_nonzero(subject_mask) >= 64:
+                sharpness = lap[subject_mask].var()
+                contrast = gray[subject_mask].std()
+            else:
+                sharpness = lap.var()
+                contrast = gray.std()
             return (sharpness * 0.7) + (contrast * 0.3)
         except Exception:
             return 0
@@ -206,15 +209,17 @@ class SubjectAwareCurator:
             features_list = []
             valid_paths = []
             bboxes = {}
+            masks = {}
             
             for path in chapter_paths:
-                subject_img, bbox = self.isolate_subject(path)
+                subject_img, bbox, fg_mask = self.isolate_subject(path)
                 if subject_img is None: continue
                 
                 feat = self.extract_subject_features(subject_img)
                 features_list.append(feat)
                 valid_paths.append(path)
                 bboxes[path] = bbox
+                masks[path] = fg_mask
 
             if not valid_paths:
                 continue
@@ -264,7 +269,7 @@ class SubjectAwareCurator:
                 cluster_folder = os.path.join(output_dir, f"Chapter_{chapter_idx + 1}_Scene_{scene_number}")
                 os.makedirs(cluster_folder, exist_ok=True)
                 
-                scored_photos = [(self.score_aesthetics(p), p) for p in paths]
+                scored_photos = [(self.score_aesthetics(p, subject_mask=masks.get(p)), p) for p in paths]
                 scored_photos.sort(key=lambda x: x[0], reverse=True)
                 
                 best_score, best_path = scored_photos[0]

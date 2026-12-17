@@ -1,0 +1,139 @@
+{
+  "runtime_seconds": 115.65,
+  "ecssd_object_detection": {
+    "u2net": {
+      "model_size_mb": 167.84,
+      "providers": [
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "n_images": 1000,
+      "mae": 0.03271248132525943,
+      "max_f_beta": 0.9502722707079669,
+      "mean_f_beta": 0.9355049557471964,
+      "mask_miou_at_05": 0.8848774100570234,
+      "latency_p50_ms": 19.82391949999851,
+      "latency_p95_ms": 21.0161674999938,
+      "bbox_modes": {
+        "raw_getbbox": {
+          "bbox_miou": 0.7827865530396696,
+          "det_at_50": 0.853,
+          "det_at_75": 0.717,
+          "center_hit_rate": 0.952,
+          "fallback_rate": 0.113
+        },
+        "thresh_05": {
+          "bbox_miou": 0.8891089400188331,
+          "det_at_50": 0.959,
+          "det_at_75": 0.847,
+          "center_hit_rate": 0.989,
+          "fallback_rate": 0.008
+        },
+        "thresh_05_lcc": {
+          "bbox_miou": 0.8606205353380059,
+          "det_at_50": 0.908,
+          "det_at_75": 0.807,
+          "center_hit_rate": 0.994,
+          "fallback_rate": 0.008
+        }
+      }
+    },
+    "u2netp": {
+      "model_size_mb": 4.36,
+      "providers": [
+        "CUDAExecutionProvider",
+        "CPUExecutionProvider"
+      ],
+      "n_images": 1000,
+      "mae": 0.040250159354647624,
+      "max_f_beta": 0.9421864104539279,
+      "mean_f_beta": 0.9201395018442833,
+      "mask_miou_at_05": 0.8667928656880318,
+      "latency_p50_ms": 15.838947000005987,
+      "latency_p95_ms": 17.288360350002563,
+      "bbox_modes": {
+        "raw_getbbox": {
+          "bbox_miou": 0.6806897748639913,
+          "det_at_50": 0.774,
+          "det_at_75": 0.475,
+          "center_hit_rate": 0.951,
+          "fallback_rate": 0.072
+        },
+        "thresh_05": {
+          "bbox_miou": 0.8681487622921529,
+          "det_at_50": 0.94,
+          "det_at_75": 0.816,
+          "center_hit_rate": 0.988,
+          "fallback_rate": 0.011
+        },
+        "thresh_05_lcc": {
+          "bbox_miou": 0.8396381072552965,
+          "det_at_50": 0.894,
+          "det_at_75": 0.761,
+          "center_hit_rate": 0.992,
+          "fallback_rate": 0.011
+        }
+      }
+    },
+    "js_saliency_heuristic": {
+      "model_size_mb": 0.0,
+      "n_images": 1000,
+      "latency_p50_ms": 2.024275500019712,
+      "latency_p95_ms": 2.171411700018666,
+      "bbox_modes": {
+        "js_default": {
+          "bbox_miou": 0.5514112571248367,
+          "det_at_50": 0.602,
+          "det_at_75": 0.193,
+          "center_hit_rate": 0.922,
+          "fallback_rate": 0.313
+        }
+      }
+    }
+  },
+  "cuhk_blur_clarity_ranking": {
+    "n_total_images": 1000,
+    "n_mixed_sharp_blur_images": 995,
+    "within_image_sharp_vs_blur": {
+      "pairwise_ranking_accuracy": 0.9708542713567839,
+      "out_of_focus_subset_acc": 0.9928876244665719,
+      "motion_blur_subset_acc": 0.9178082191780822,
+      "region_roc_auc": 0.9053892578470241,
+      "median_sharp_to_blur_ratio": 8.029377584370371
+    },
+    "u2net_sharp_subject_alignment_oof": {
+      "n_oof_with_subject": 659,
+      "in_focus_precision_inside_u2net_mask": 0.8771697300541228,
+      "baseline_whole_image_sharp_fraction": 0.33384147175162093,
+      "focus_concentration_lift_x": 2.6275037833128767
+    },
+    "oof_vs_motion_clarity_stats": {
+      "oof_median_full_score": 413.01493497408046,
+      "oof_median_subject_score": 1031.2723954232083,
+      "motion_median_full_score": 770.5242022383213,
+      "motion_median_subject_score": 1378.371245477023
+    }
+  },
+  "object_burst_clarity_ranking": {
+    "n_scenes": 200,
+    "defocus_burst": {
+      "full_frame_top1_acc": 1.0,
+      "subject_masked_top1_acc": 1.0,
+      "full_frame_spearman_rho": 0.9999999999999999,
+      "subject_masked_spearman_rho": 0.9999999999999999
+    },
+    "motion_blur_burst": {
+      "full_frame_top1_acc": 1.0,
+      "subject_masked_top1_acc": 1.0,
+      "full_frame_spearman_rho": 0.9999999999999999,
+      "subject_masked_spearman_rho": 0.9999999999999999
+    },
+    "shallow_dof_missed_focus_decoy": {
+      "n_decoy_pairs": 192,
+      "full_frame_accuracy": 0.296875,
+      "subject_masked_accuracy": 0.9947916666666666,
+      "full_frame_median_margin_pct": -61.395478591802934,
+      "subject_masked_median_margin_pct": 761.4710876470281
+    }
+  }
+}

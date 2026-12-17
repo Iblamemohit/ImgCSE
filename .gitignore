@@ -15,6 +15,7 @@ Thumbs.db
 # Large dataset and curated outputs
 dataset/
 dataset_curated/
+benchmarks/
 *.zip
 *.DNG
 *.jpg
